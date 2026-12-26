@@ -43,7 +43,11 @@ def video(title):
 
 def fixture(original, target):
     feed = dict(liveFeeds=[video("Live Stream")],
-                movies=[video("Sunday"), video("Sunday Message"), video("Live Stream Offline")])
+                movies=[video("Sunday"), video("Sunday Message"), video("Live Stream Offline"),
+                        video("Christmas with God - Week 10"),
+                        video("Christmas with God - Week 2"),
+                        video("Christmas with God - Week 2 - Message"),
+                        dict(video("Another title"), series="Hope", week=1)])
     with ZipFile(original) as source, ZipFile(target, "w") as dest:
         for name in source.namelist():
             data = source.read(name)
@@ -55,13 +59,34 @@ def fixture(original, target):
                         '\nwhile true\nmsg = wait(1000, m.port)\nend while\nend sub\n').encode()
             elif name == "components/MainScene.brs":
                 checks = """
-    if m.videoList.content.getChildCount() <> 3 or m.rows[0].count() <> 3
+    if m.videoList.content.getChildCount() <> 4 or m.rows[0].count() <> 3
         print "CBC_SMOKE_FAIL shelves"
         return
     end if
     updateInfoPanel([1, 0])
     if m.title.text <> "Sunday Message" or selectedVideo([2, 0]).title <> "Sunday"
         print "CBC_SMOKE_FAIL selection"
+        return
+    end if
+    if m.rows[3].count() <> 2 or m.rows[3][1].badge <> "1 week"
+        print "CBC_SMOKE_FAIL series metadata"
+        return
+    end if
+    activateCard([3, 0])
+    if m.rows.count() <> 2 or m.videoList.content.getChild(0).title <> "Week 2"
+        print "CBC_SMOKE_FAIL week order"
+        return
+    end if
+    if m.rows[0].count() <> 2 or not isMessage(selectedVideo([0, 0])) or isMessage(selectedVideo([0, 1]))
+        print "CBC_SMOKE_FAIL pairing"
+        return
+    end if
+    if m.rows[1].count() <> 1 or not onKeyEvent("back", true)
+        print "CBC_SMOKE_FAIL return"
+        return
+    end if
+    if m.title.text <> "Christmas with God" or m.rows.count() <> 4
+        print "CBC_SMOKE_FAIL restore"
         return
     end if
     print "CBC_SMOKE_OK"

@@ -162,7 +162,7 @@ function buildRows(feed as Object) as Object
             if playable(movie) and movie.title <> invalid
                 name = lcase(movie.title.trim())
                 if movie.contentType <> "offline" and name <> "live stream offline"
-                    if movie.contentType = "message" or right(name, 7) = "message"
+                    if isMessage(movie)
                         messages.push(movie)
                     else if movie.contentType = "special" or left(name, 11) = "cbc special" or left(name, 13) = "special guest" or name = "christmas eve candlelight"
                         specials.push(movie)
@@ -181,14 +181,107 @@ function buildRows(feed as Object) as Object
     return [featured, messages, services, specials]
 end function
 
+' Roku's feed often encodes the series and week only in the title.
+' Keep the first appearance of each series (the archive is newest first).
+function collectSeries(feed as Object) as Object
+    result = []
+    if feed.movies = invalid then return result
+    lookup = {}
+    pattern = createObject("roRegex", "^(.+?)\s*[-–—:]\s*week\s*([0-9]+)\b", "i")
+    for each movie in feed.movies
+        if playable(movie) and movie.title <> invalid and movie.contentType <> "offline"
+            seriesName = ""
+            number = 0
+            parts = pattern.match(movie.title)
+            if parts.count() >= 3
+                seriesName = parts[1].trim()
+                number = val(parts[2])
+            end if
+            if type(movie.series) = "String" or type(movie.series) = "roString"
+                if movie.series.trim() <> "" then seriesName = movie.series.trim()
+            end if
+            if movie.week <> invalid then number = int(val(movie.week.toStr()))
+            if seriesName <> "" and number > 0
+                key = lcase(seriesName)
+                if not lookup.doesExist(key)
+                    entry = {isCollection: true, title: seriesName, thumbnail: artwork(movie), weeks: [], byWeek: {}}
+                    lookup[key] = entry
+                    result.push(entry)
+                end if
+                entry = lookup[key]
+                weekKey = number.toStr()
+                if not entry.byWeek.doesExist(weekKey)
+                    bucket = {number: number, recordings: []}
+                    entry.byWeek[weekKey] = bucket
+                    entry.weeks.push(bucket)
+                end if
+                recordings = entry.byWeek[weekKey].recordings
+                if isMessage(movie)
+                    recordings.unshift(movie)
+                else
+                    recordings.push(movie)
+                end if
+            end if
+        end if
+    end for
+    for each entry in result
+        entry.weeks.sortBy("number")
+        entry.badge = entry.weeks.count().toStr() + " weeks"
+        if entry.weeks.count() = 1 then entry.badge = "1 week"
+    end for
+    return result
+end function
+
+function isMessage(movie as Object) as Boolean
+    return movie.contentType = "message" or right(lcase(movie.title.trim()), 7) = "message"
+end function
+
+sub openCollection(entry as Object, coords as Object)
+    m.homePosition = [coords[0], coords[1]]
+    m.collection = entry
+    m.rows = []
+    root = createObject("roSGNode", "ContentNode")
+    for each bucket in entry.weeks
+        addShelf(root, "Week " + bucket.number.toStr(), bucket.recordings)
+    end for
+    showRows(root, [0, 0])
+end sub
+
+sub closeCollection()
+    m.collection = invalid
+    m.rows = m.homeRows
+    showRows(m.homeContent, m.homePosition)
+end sub
+
+sub showRows(root as Object, coords as Object)
+    m.videoList.content = root
+    m.videoList.jumpToRowItem = coords
+    m.videoList.setFocus(true)
+    updateInfoPanel(coords)
+end sub
+
+sub activateCard(coords as Object)
+    video = selectedVideo(coords)
+    if video = invalid then return
+    if video.isCollection = true
+        openCollection(video, coords)
+    else
+        playContentDirectly(video)
+    end if
+end sub
+
 sub loadContent()
+    m.collection = invalid
     groups = buildRows(m.top.feed)
     m.rows = []
     root = createObject("roSGNode", "ContentNode")
     addShelf(root, "Featured", groups[0])
     addShelf(root, "Latest Messages", groups[1])
     addShelf(root, "Recent Worship Services", groups[2])
+    addShelf(root, "Sermon Series", collectSeries(m.top.feed))
     addShelf(root, "Specials", groups[3])
+    m.homeRows = m.rows
+    m.homeContent = root
     m.videoList.content = root
     if m.rows.count() > 0
         m.videoList.setFocus(true)
@@ -214,7 +307,13 @@ sub addShelf(root as Object, heading as String, videos as Object)
         card = shelf.createChild("ContentNode")
         card.title = video.title
         card.hdPosterUrl = artwork(video)
-        if isBroadcast(video)
+        if m.collection <> invalid
+            card.title = "Full Service"
+            if isMessage(video) then card.title = "Message"
+        end if
+        if video.isCollection = true
+            card.shortDescriptionLine1 = video.badge
+        else if isBroadcast(video)
             card.shortDescriptionLine1 = "Live TV"
         else
             card.shortDescriptionLine1 = runtimeLabel(video)
@@ -240,12 +339,20 @@ sub updateInfoPanel(coords as Object)
     m.title.text = video.title
     m.thumbnailPoster.uri = artwork(video)
     m.description.text = "Press OK to play"
-    if isBroadcast(video)
+    if video.isCollection = true
+        m.category.text = "SERMON SERIES"
+        m.dateLabel.text = video.badge
+        m.description.text = "Press OK to browse by week"
+    else if isBroadcast(video)
         m.category.text = "SUNDAY WORSHIP"
         m.dateLabel.text = "Sundays at 10:00 AM ET"
         m.description.text = "Press OK to open the live stream"
     else
         m.category.text = ucase(m.videoList.content.getChild(coords[0]).title)
+        if m.collection <> invalid
+            m.category.text = m.collection.title + "   /   " + m.category.text
+            m.description.text = "OK to play    •    Back to series"
+        end if
         m.dateLabel.text = runtimeLabel(video)
         if video.releaseDate <> invalid
             m.dateLabel.text = formatDate(video.releaseDate) + "   •   " + runtimeLabel(video)
@@ -257,8 +364,7 @@ sub updateInfoPanel(coords as Object)
 end sub
 
 sub onItemSelected()
-    video = selectedVideo(m.videoList.rowItemSelected)
-    if video <> invalid then playContentDirectly(video)
+    activateCard(m.videoList.rowItemSelected)
 end sub
 
 sub endPlayback()
@@ -284,9 +390,12 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         endPlayback()
         return true
     end if
+    if key = "back" and m.collection <> invalid
+        closeCollection()
+        return true
+    end if
     if key = "play" and m.feedLoaded
-        video = selectedVideo(m.videoList.rowItemFocused)
-        if video <> invalid then playContentDirectly(video)
+        activateCard(m.videoList.rowItemFocused)
         return true
     end if
     return false
@@ -355,11 +464,12 @@ sub processDeepLink(deepLinkData as Object)
         print "No mediaType specified, defaulting to 'movie'"
     end if
 
-    for rowIndex = 0 to m.rows.count() - 1
-        row = m.rows[rowIndex]
+    for rowIndex = 0 to m.homeRows.count() - 1
+        row = m.homeRows[rowIndex]
         for column = 0 to row.count() - 1
             video = row[column]
             if video.id = contentId and isBroadcast(video) = (lcase(mediaType) = "live")
+                if m.collection <> invalid then closeCollection()
                 m.videoList.jumpToRowItem = [rowIndex, column]
                 updateInfoPanel([rowIndex, column])
                 playContentDirectly(video)
