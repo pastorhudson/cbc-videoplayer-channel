@@ -55,7 +55,7 @@ def fixture(original, target):
                 before, sep, remainder = data.decode().partition("' Create URL transfer object")
                 if not sep:
                     raise SystemExit("Update smoke fixture injection point")
-                data = (before + 'screen.show()\nscene.feed = ' + json.dumps(feed) +
+                data = (before + 'scene.launchArgs = {mediaType: "movie", contentId: "Sunday"}\nscreen.show()\nscene.feed = ' + json.dumps(feed) +
                         '\nwhile true\nmsg = wait(1000, m.port)\nend while\nend sub\n' + remainder.partition("\nend sub")[2]).encode()
             elif name == "components/MainScene.brs":
                 checks = """
@@ -101,9 +101,43 @@ def fixture(original, target):
         print "CBC_SMOKE_FAIL preview recovery"
         return
     end if
+    if resolveLink("livefeed", "Live Stream").video.title <> "Live Stream" or resolveLink("movie", "Sunday").video.title <> "Sunday"
+        print "CBC_SMOKE_FAIL direct links"
+        return
+    end if
+    if resolveLink("series", "series-christmas-with-god").video.title <> "Christmas with God - Week 10"
+        print "CBC_SMOKE_FAIL latest week"
+        return
+    end if
+    if resolveLink("episode", "Christmas with God - Week 2").video.title <> "Christmas with God - Week 2"
+        print "CBC_SMOKE_FAIL episode"
+        return
+    end if
+    if resolveLink("movie", "Live Stream") <> invalid or resolveLink("movie", "expired") <> invalid or resolveLink("unknown", "Sunday") <> invalid
+        print "CBC_SMOKE_FAIL invalid link"
+        return
+    end if
+    if m.testPlayed <> "Sunday"
+        print "CBC_SMOKE_FAIL cold launch"
+        return
+    end if
+    m.top.inputData = {mediaType: "livefeed", contentID: "Live Stream"}
+    if m.testPlayed <> "Live Stream"
+        print "CBC_SMOKE_FAIL warm launch"
+        return
+    end if
+    activateCard([3, 0])
+    processDeepLink({mediaType: "movie", contentId: "expired"})
+    if m.collection <> invalid
+        print "CBC_SMOKE_FAIL home fallback"
+        return
+    end if
     print "CBC_SMOKE_OK"
 """
-                data = data.replace(b'm.top.signalBeacon("AppLaunchComplete")', checks.encode(), 1)
+                # Capture playback requests without accessing the network.
+                data = data.replace(b'playContentDirectly(target.video)', b'm.testPlayed = target.video.title', 1)
+                marker = b'print "Feed is invalid in onFeedChanged"'
+                data = data.replace(b'    else\n        ' + marker, checks.encode() + b'    else\n        ' + marker, 1)
             dest.writestr(name, data)
 
 

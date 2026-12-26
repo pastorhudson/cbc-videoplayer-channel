@@ -56,6 +56,7 @@ sub onLaunchArgsChanged()
         ' If feed is already loaded, process deep link now
         if m.feedLoaded = true
             processDeepLink(m.launchArgs)
+            m.launchArgs = invalid
         end if
     end if
 end sub
@@ -204,7 +205,8 @@ function collectSeries(feed as Object) as Object
             if seriesName <> "" and number > 0
                 key = lcase(seriesName)
                 if not lookup.doesExist(key)
-                    entry = {isCollection: true, title: seriesName, thumbnail: artwork(movie), weeks: [], byWeek: {}}
+                    slug = createObject("roRegex", "[^a-z0-9]+", "").replaceAll(key, "-")
+                    entry = {id: "series-" + slug, isCollection: true, title: seriesName, thumbnail: artwork(movie), weeks: [], byWeek: {}}
                     lookup[key] = entry
                     result.push(entry)
                 end if
@@ -411,82 +413,57 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
     return false
 end function
 
-sub processDeepLink(deepLinkData as Object)
-    if deepLinkData = invalid then return
+function linkField(data as Object, key as String, aliasKey as String) as String
+    value = data[key]
+    if value = invalid then value = data[aliasKey]
+    if type(value) = "String" or type(value) = "roString" then return value.trim()
+    return ""
+end function
 
-    ' Make sure we have feed data
-    if m.top.feed = invalid
-        print "ERROR: Cannot process deep link because feed is not loaded yet"
-        return
-    end if
-
-    ' Print deepLinkData as JSON for debugging
-    print "Deep link data received:"
-    deepLinkJson = FormatJson(deepLinkData)
-    print deepLinkJson
-
-    ' Support both parameter naming conventions
-    contentId = invalid
-    mediaType = invalid
-
-    ' Helper function to safely get string value
-    getStringValue = function(obj as Object, key as String) as Dynamic
-        if obj.DoesExist(key)
-            value = obj[key]
-            valueType = type(value)
-            if valueType <> "roString" and valueType <> "String"
-                print "Converting " + key + " from " + valueType + " to string"
-                return str(value)
-            end if
-            return value
-        end if
-        return invalid
-    end function
-
-    ' Try all possible content ID keys
-    if deepLinkData.DoesExist("contentId")
-        contentId = getStringValue(deepLinkData, "contentId")
-    else if deepLinkData.DoesExist("contentID")
-        contentId = getStringValue(deepLinkData, "contentID")
-    else if deepLinkData.DoesExist("content_id")
-        contentId = getStringValue(deepLinkData, "content_id")
-    end if
-
-    ' Try all possible media type keys
-    if deepLinkData.DoesExist("mediaType")
-        mediaType = getStringValue(deepLinkData, "mediaType")
-    else if deepLinkData.DoesExist("mediatype")
-        mediaType = getStringValue(deepLinkData, "mediatype")
-    else if deepLinkData.DoesExist("media_type")
-        mediaType = getStringValue(deepLinkData, "media_type")
-    end if
-
-    print "Processing deep link: contentId="; contentId; " mediaType="; mediaType
-
-    if contentId = invalid
-        print "WARNING: No content ID found in deep link"
-        return
-    end if
-
-    ' Default to "movie" if mediaType is not provided
-    if mediaType = invalid
-        mediaType = "movie"
-        print "No mediaType specified, defaulting to 'movie'"
-    end if
-
+function resolveLink(kind as String, id as String) as Dynamic
+    if id = "" then return invalid
     for rowIndex = 0 to m.homeRows.count() - 1
         row = m.homeRows[rowIndex]
-        for column = 0 to row.count() - 1
-            video = row[column]
-            if video.id = contentId and isBroadcast(video) = (lcase(mediaType) = "live")
-                if m.collection <> invalid then closeCollection()
-                m.videoList.jumpToRowItem = [rowIndex, column]
-                updateInfoPanel([rowIndex, column])
-                playContentDirectly(video)
-                return
+        for col = 0 to row.count() - 1
+            item = row[col]
+            if item.isCollection = true
+                if kind = "series" and item.id = id
+                    ' Weeks are sorted numerically, with the message first.
+                    latest = item.weeks[item.weeks.count() - 1]
+                    return {video: latest.recordings[0], coords: [rowIndex, col]}
+                else if kind = "episode"
+                    for each week in item.weeks
+                        for each recording in week.recordings
+                            if recording.id = id then return {video: recording, coords: [rowIndex, col]}
+                        end for
+                    end for
+                end if
+            else if item.id = id
+                broadcast = isBroadcast(item)
+                if (broadcast and kind = "livefeed") or (not broadcast and kind = "movie")
+                    return {video: item, coords: [rowIndex, col]}
+                end if
             end if
         end for
     end for
+    return invalid
+end function
+
+sub processDeepLink(data as Object)
+    if data = invalid or not m.feedLoaded then return
+    if not data.doesExist("contentId") and not data.doesExist("content_id") and not data.doesExist("mediaType") and not data.doesExist("media_type") then return
+    kind = lcase(linkField(data, "mediaType", "media_type"))
+    if kind = "live" then kind = "livefeed"
+    target = resolveLink(kind, linkField(data, "contentId", "content_id"))
+    if m.videoPlayer.visible then endPlayback()
+    if m.collection <> invalid then closeCollection()
+    if target = invalid
+        m.videoList.setFocus(true)
+        return
+    end if
+    m.videoList.jumpToRowItem = target.coords
+    updateInfoPanel(target.coords)
+    playContentDirectly(target.video)
 end sub
 
 sub playContentDirectly(movie as Object)
