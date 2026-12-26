@@ -1,0 +1,35 @@
+services:
+  roku:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+      target: desktop
+    init: true
+    ports:
+      - "127.0.0.1:${ROKU_PORT:-6080}:6080"
+    environment:
+      CHANNEL_ZIP: ${CHANNEL_ZIP:-/app/channel.zip}
+    volumes:
+      - ./dist:/packages:ro
+      - settings:/home/roku/.config
+    shm_size: 512mb
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:6080/vnc.html >/dev/null && xdotool search --onlyvisible --name 'BrightScript|Calvary|Roku' | grep -q ."]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 15s
+
+  smoke:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+      target: smoke
+    init: true
+
+volumes:
+  settings:

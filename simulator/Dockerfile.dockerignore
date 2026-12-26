@@ -1,0 +1,9 @@
+**
+!manifest
+!components/
+!source/
+!images/
+!scripts/
+!simulator/
+simulator/node_modules/
+simulator/__pycache__/

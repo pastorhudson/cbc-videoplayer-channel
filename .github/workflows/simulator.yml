@@ -1,0 +1,26 @@
+name: Check Roku simulator containers
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'simulator/**'
+      - 'compose.yaml'
+      - '.github/workflows/simulator.yml'
+permissions:
+  contents: read
+jobs:
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: docker compose run --build --rm smoke
+      - run: docker compose up --build --wait --wait-timeout 120 roku
+      - run: curl --fail --silent http://127.0.0.1:6080/vnc.html > /dev/null
+      - if: always()
+        run: |
+          docker compose logs --tail 100 roku
+          docker compose down -v

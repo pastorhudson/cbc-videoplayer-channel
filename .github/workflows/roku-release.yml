@@ -33,6 +33,14 @@ jobs:
           filename=$(python3 scripts/package_roku.py "$RELEASE_TAG")
           echo "filename=$filename" >> "$GITHUB_OUTPUT"
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pinned BrightScript simulator
+        run: npm ci --prefix simulator --ignore-scripts --no-audit --no-fund
+      - name: Smoke test channel and offline catalog
+        timeout-minutes: 3
+        run: python3 simulator/smoke.py "dist/${{ steps.build.outputs.filename }}"
       - uses: actions/upload-artifact@v7
         with:
           path: dist/${{ steps.build.outputs.filename }}
