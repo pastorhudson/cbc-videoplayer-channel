@@ -16,3 +16,7 @@ The tag push creates a GitHub release with generated notes and CBCFamily-Roku-v1
 For local packaging run `python3 scripts/package_roku.py` for a preview or supply a version tag as the argument. Both modes disable DEBUG in the packaged manifest. A release stamps the three version numbers into that copy. The working tree manifest stays unchanged. Extend the package allowlist if adding new asset formats or directories.
 
 Use the CBCFamily-Roku ZIP for developer-mode sideloading. GitHub's source archives have an extra directory. This workflow does not sign the app or submit it to Roku.
+
+## Retry a failed publish
+
+Open Actions → Package Roku channel → Run workflow. Select master for the current workflow and enter the existing version tag in release_tag. The workflow checks out that tag for the build and verifies the ZIP checksum before publishing. Leave the field blank for a preview. Re-running the old job uses its original workflow.

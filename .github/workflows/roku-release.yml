@@ -5,6 +5,11 @@ on:
     branches: [master]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing tag to publish (e.g. v2.0.0). Leave blank for a preview.'
+        required: false
+        type: string
   release:
     types: [published]
 
@@ -12,25 +17,34 @@ permissions:
   contents: read
 
 concurrency:
-  group: roku-${{ github.ref }}
+  group: roku-${{ inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   package:
     runs-on: ubuntu-latest
     outputs:
+      checksum: ${{ steps.build.outputs.checksum }}
       tag: ${{ steps.build.outputs.tag }}
       filename: ${{ steps.build.outputs.filename }}
     steps:
+      - name: Validate manual release tag
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        env:
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Expected vMAJOR.MINOR.BUILD"; exit 1; }
       - uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
           persist-credentials: false
       - name: Build and verify sideload ZIP
         id: build
         env:
-          RELEASE_TAG: ${{ github.event_name != 'workflow_dispatch' && github.ref_type == 'tag' && github.ref_name || '' }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.event_name != 'workflow_dispatch' && github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           filename=$(python3 scripts/package_roku.py "$RELEASE_TAG")
+          echo "checksum=$(sha256sum "dist/$filename" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "filename=$filename" >> "$GITHUB_OUTPUT"
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
@@ -57,17 +71,29 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
+          name: ${{ needs.package.outputs.filename }}
           path: dist
-          merge-multiple: true
+          skip-decompress: true
       - name: Attach to release or create one for the pushed tag
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.package.outputs.tag }}
+          CHECKSUM: ${{ needs.package.outputs.checksum }}
           FILE: ${{ needs.package.outputs.filename }}
         run: |
           set -euo pipefail
-          test -s "dist/$FILE"
+          # Some clients append .zip when saving an unextracted artifact.
+          if [[ ! -f "dist/$FILE" && -f "dist/$FILE.zip" ]]; then
+            mv "dist/$FILE.zip" "dist/$FILE"
+          fi
+          if [[ ! -s "dist/$FILE" ]]; then
+            echo "::error::Expected dist/$FILE after artifact download"
+            ls -laR dist
+            exit 1
+          fi
+          printf '%s  %s\n' "$CHECKSUM" "dist/$FILE" | sha256sum --check -
+          unzip -tq "dist/$FILE"
           if assets=$(gh release view "$TAG" --json assets --jq '.assets[].name'); then
             if grep -Fxq "$FILE" <<< "$assets"; then
               echo "$FILE is already published. Use a new version for changes."
