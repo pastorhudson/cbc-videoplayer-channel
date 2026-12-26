@@ -1,0 +1,71 @@
+name: Package Roku channel
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roku-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.build.outputs.tag }}
+      filename: ${{ steps.build.outputs.filename }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and verify sideload ZIP
+        id: build
+        env:
+          RELEASE_TAG: ${{ github.event_name != 'workflow_dispatch' && github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          filename=$(python3 scripts/package_roku.py "$RELEASE_TAG")
+          echo "filename=$filename" >> "$GITHUB_OUTPUT"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/${{ steps.build.outputs.filename }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: package
+    if: needs.package.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach to release or create one for the pushed tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.package.outputs.tag }}
+          FILE: ${{ needs.package.outputs.filename }}
+        run: |
+          set -euo pipefail
+          test -s "dist/$FILE"
+          if assets=$(gh release view "$TAG" --json assets --jq '.assets[].name'); then
+            if grep -Fxq "$FILE" <<< "$assets"; then
+              echo "$FILE is already published. Use a new version for changes."
+            else
+              gh release upload "$TAG" "dist/$FILE"
+            fi
+          else
+            gh release create "$TAG" "dist/$FILE" --verify-tag --generate-notes --title "CBC Family Roku $TAG"
+          fi
