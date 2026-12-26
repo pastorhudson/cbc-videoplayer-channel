@@ -9,11 +9,11 @@
     </interface>
     <children>
         <Rectangle id="background" width="1920" height="1080" color="0x0B111BFF"/>
-        <Group translation="[96,54]">
+        <Group translation="[96,36]">
             <Poster uri="pkg:/images/cbc-mark.png" width="130" height="78" translation="[-12,0]"/>
-            <Label text="Calvary Baptist Church" translation="[132,0]" height="78"
+            <Label text="Calvary Baptist Church" translation="[132,0]" height="78" vertAlign="center"
                    font="font:MediumBoldSystemFont" color="0xFFFFFFFF"/>
-            <Label text="Sundays at 10:00 AM ET" translation="[1080,0]" width="648" height="78"
+            <Label text="Sundays at 10:00 AM ET" translation="[1080,0]" width="648" height="78" vertAlign="center"
                    horizAlign="right" color="0xB8C5D6FF" font="font:SmallSystemFont"/>
         </Group>
         <Group translation="[96,150]">
