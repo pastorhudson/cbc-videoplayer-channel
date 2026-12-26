@@ -75,10 +75,10 @@ sub main(args as Object)
                         feedReceived = true
                         print "Feed loaded successfully - any pending deep links will now be processed"
                     else
-                        print "Error parsing feed JSON"
+                        scene.feed = {}
                     end if
                 else
-                    print "Error fetching feed. Response code: "; code
+                    scene.feed = {}
                     ' We might want to retry the feed fetch here
                     print "Consider implementing retry logic for feed fetching"
                 end if

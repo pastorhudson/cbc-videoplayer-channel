@@ -12,6 +12,10 @@ sub init()
 
     ' Set up flags for feed loading and deep linking
     m.feedLoaded = false
+    m.category = m.top.findNode("category")
+    m.videoList.observeField("rowItemFocused", "onItemFocused")
+    m.videoList.observeField("rowItemSelected", "onItemSelected")
+    m.videoPlayer.observeField("state", "onPlaybackState")
 
     m.top.observeField("launchArgs", "onLaunchArgsChanged")
 
@@ -29,14 +33,8 @@ sub init()
         print "Launch args as JSON: " + launchArgsJson
     end if
 
-    ' Create input task for listening to deep link events after launch
-    m.inputTask = createObject("roSGNode", "inputTask")
-    m.inputTask.observeField("inputData", "onInputDataChanged")
-    m.inputTask.control = "RUN"
-
-    ' Set up input port
-    m.port = CreateObject("roMessagePort")
-    m.top.observeField("inputData", m.port)
+    ' source/main.brs forwards roInput events to this scene.
+    m.top.observeField("inputData", "onSceneInput")
 
     ' Observe feed changes
     m.top.observeField("feed", "onFeedChanged")
@@ -62,25 +60,13 @@ sub onLaunchArgsChanged()
     end if
 end sub
 
-sub onInputDataChanged()
-    inputData = m.inputTask.inputData
-    print "Received inputData: "; inputData
-
-    if inputData <> invalid
-        ' Debug print all fields as JSON
-        print "Input data fields:"
-        inputDataJson = FormatJson(inputData)
-        print "Input data as JSON: " + inputDataJson
-
-        ' Only process if feed is loaded, otherwise store for later
-        if m.feedLoaded = true
-            print "Feed already loaded - processing deep link immediately"
-            processDeepLink(inputData)
-        else
-            print "Feed not yet loaded - saving deep link for later"
-            ' Save as launch args since we use the same mechanism
-            m.launchArgs = inputData
-        end if
+sub onSceneInput()
+    inputData = m.top.inputData
+    if inputData = invalid then return
+    if m.feedLoaded
+        processDeepLink(inputData)
+    else
+        m.launchArgs = inputData
     end if
 end sub
 
@@ -139,158 +125,169 @@ sub onFeedChanged()
 end sub
 
 
-sub loadContent()
-    print "loadContent() started"
-    if m.top.feed = invalid
-        print "Feed is invalid in loadContent"
-        return
+function runtimeLabel(video as Object) as String
+    if video.content.duration = invalid then return "Play"
+    total = int(video.content.duration)
+    if total <= 0 then return "Play"
+    seconds = right("0" + (total mod 60).toStr(), 2)
+    minutes = int(total / 60)
+    if minutes < 60 then return minutes.toStr() + ":" + seconds
+    hours = int(minutes / 60)
+    return hours.toStr() + ":" + right("0" + (minutes mod 60).toStr(), 2) + ":" + seconds
+end function
+
+function artwork(video as Object) as String
+    if video.thumbnail <> invalid and video.thumbnail <> "" then return video.thumbnail
+    return "pkg:/images/cbc-mark.png"
+end function
+
+function playable(video as Dynamic) as Boolean
+    if video = invalid then return false
+    if video.content = invalid then return false
+    if video.content.videos = invalid or video.content.videos.count() = 0 then return false
+    return video.content.videos[0].url <> invalid and video.content.videos[0].url <> ""
+end function
+
+function buildRows(feed as Object) as Object
+    featured = []
+    messages = []
+    services = []
+    specials = []
+    if feed.liveFeeds <> invalid and feed.liveFeeds.count() > 0
+        if playable(feed.liveFeeds[0]) then featured.push(feed.liveFeeds[0])
     end if
 
-    print "Creating content list..."
-    rootNode = CreateObject("roSGNode", "ContentNode")
-
-    ' Add live stream if available
-    if m.top.feed.liveFeeds <> invalid and m.top.feed.liveFeeds.Count() > 0
-        print "Adding live stream"
-        liveNode = CreateObject("roSGNode", "ContentNode")
-        liveNode.title = "🔴 " + m.top.feed.liveFeeds[0].title
-        liveNode.id = "live"
-        ' Don't set mediaType field, it's not supported on ContentNode
-        rootNode.appendChild(liveNode)
-    end if
-
-    ' Add recorded videos
-    if m.top.feed.movies <> invalid
-        print "Adding " + str(m.top.feed.movies.Count()) + " movies"
-        for each movie in m.top.feed.movies
-            videoNode = CreateObject("roSGNode", "ContentNode")
-            videoNode.title = movie.title
-            videoNode.id = movie.id
-            ' Don't set mediaType field, it's not supported on ContentNode
-            rootNode.appendChild(videoNode)
-            print "Added movie: " + movie.title + " (ID: " + movie.id + ")"
+    if feed.movies <> invalid
+        for each movie in feed.movies
+            if playable(movie) and movie.title <> invalid
+                name = lcase(movie.title.trim())
+                if movie.contentType <> "offline" and name <> "live stream offline"
+                    if movie.contentType = "message" or right(name, 7) = "message"
+                        messages.push(movie)
+                    else if movie.contentType = "special" or left(name, 11) = "cbc special" or left(name, 13) = "special guest" or name = "christmas eve candlelight"
+                        specials.push(movie)
+                    else
+                        services.push(movie)
+                    end if
+                end if
+            end if
         end for
     end if
 
-    print "Setting content to videoList"
-    m.videoList.content = rootNode
-    m.videoList.observeField("itemFocused", "onItemFocused")  ' Change from itemSelected to itemFocused
-    m.videoList.observeField("itemSelected", "onItemSelected")
-    m.videoList.setFocus(true)
-    m.top.signalBeacon("AppLaunchComplete")
+    ' Each visible card retains its actual feed record, including featured copies.
+    for each group in [services, messages, specials]
+        if group.count() > 0 then featured.push(group[0])
+    end for
+    return [featured, messages, services, specials]
+end function
 
-    ' Update info for initially focused item
-    if m.videoList.content.getChildCount() > 0
-        onItemFocused()  ' Update info for the initial item
+sub loadContent()
+    groups = buildRows(m.top.feed)
+    m.rows = []
+    root = createObject("roSGNode", "ContentNode")
+    addShelf(root, "Featured", groups[0])
+    addShelf(root, "Latest Messages", groups[1])
+    addShelf(root, "Recent Worship Services", groups[2])
+    addShelf(root, "Specials", groups[3])
+    m.videoList.content = root
+    if m.rows.count() > 0
+        m.videoList.setFocus(true)
+        updateInfoPanel([0, 0])
+    else
+        m.title.text = "Unable to load services"
+        m.description.text = "Check your connection and reopen CBC Family."
     end if
-
-    print "Content loading complete"
+    m.top.signalBeacon("AppLaunchComplete")
 end sub
+
+function isBroadcast(video as Object) as Boolean
+    live = m.top.feed.liveFeeds
+    return live <> invalid and live.count() > 0 and video.id = live[0].id
+end function
+
+sub addShelf(root as Object, heading as String, videos as Object)
+    if videos.count() = 0 then return
+    shelf = root.createChild("ContentNode")
+    shelf.title = heading
+    m.rows.push(videos)
+    for each video in videos
+        card = shelf.createChild("ContentNode")
+        card.title = video.title
+        card.hdPosterUrl = artwork(video)
+        if isBroadcast(video)
+            card.shortDescriptionLine1 = "Live TV"
+        else
+            card.shortDescriptionLine1 = runtimeLabel(video)
+        end if
+    end for
+end sub
+
+function selectedVideo(coords as Dynamic) as Dynamic
+    if coords = invalid or coords.count() <> 2 then return invalid
+    if coords[0] < 0 or coords[0] >= m.rows.count() then return invalid
+    row = m.rows[coords[0]]
+    if coords[1] < 0 or coords[1] >= row.count() then return invalid
+    return row[coords[1]]
+end function
 
 sub onItemFocused()
-    ' This function will be called whenever the focus changes in the list
-    focusedIndex = m.videoList.itemFocused
-    updateInfoPanel(focusedIndex)
+    updateInfoPanel(m.videoList.rowItemFocused)
 end sub
 
-sub updateInfoPanel(index as Integer)
-    print "Updating info panel for index: "; index
-
-    if index < 0 or m.top.feed = invalid
-        return
-    end if
-
-    if index = 0 and m.top.feed.liveFeeds <> invalid and m.top.feed.liveFeeds.Count() > 0
-        ' Handle live stream selection
-        liveFeed = m.top.feed.liveFeeds[0]
-        m.title.text = liveFeed.title
-        m.description.text = liveFeed.shortDescription
-        m.dateLabel.text = "LIVE"
-
-        ' Set thumbnail if available
-        if liveFeed.thumbnail <> invalid
-            m.thumbnailPoster.uri = liveFeed.thumbnail
-        else
-            m.thumbnailPoster.uri = "pkg:/images/default-thumbnail.png"
-        end if
+sub updateInfoPanel(coords as Object)
+    video = selectedVideo(coords)
+    if video = invalid then return
+    m.title.text = video.title
+    m.thumbnailPoster.uri = artwork(video)
+    m.description.text = "Press OK to play"
+    if isBroadcast(video)
+        m.category.text = "SUNDAY WORSHIP"
+        m.dateLabel.text = "Sundays at 10:00 AM ET"
+        m.description.text = "Press OK to open the live stream"
     else
-        ' Handle recorded video selection
-        adjustedIndex = index
-        if m.top.feed.liveFeeds <> invalid and m.top.feed.liveFeeds.Count() > 0
-            adjustedIndex = index - 1 ' Adjust for live stream entry
+        m.category.text = ucase(m.videoList.content.getChild(coords[0]).title)
+        m.dateLabel.text = runtimeLabel(video)
+        if video.releaseDate <> invalid
+            m.dateLabel.text = formatDate(video.releaseDate) + "   •   " + runtimeLabel(video)
         end if
-
-        if adjustedIndex >= 0 and adjustedIndex < m.top.feed.movies.Count()
-            movie = m.top.feed.movies[adjustedIndex]
-
-            m.title.text = movie.title
-            m.description.text = movie.shortDescription
-            if movie.releaseDate <> invalid
-                m.dateLabel.text = formatDate(movie.releaseDate)
-            else
-                m.dateLabel.text = ""
-            end if
-
-            ' Set thumbnail if available
-            if movie.thumbnail <> invalid
-                m.thumbnailPoster.uri = movie.thumbnail
-                m.thumbnailPoster.visible = true
-            else
-                m.thumbnailPoster.uri = "pkg:/images/default-thumbnail.png"
-                m.thumbnailPoster.visible = true
-            end if
+        if video.shortDescription <> invalid and video.shortDescription <> "" and video.shortDescription <> video.title
+            m.description.text = video.shortDescription
         end if
     end if
 end sub
 
 sub onItemSelected()
-    selectedIndex = m.videoList.itemSelected
-    print "Selected index: "; selectedIndex
-
-    playItemAtIndex(selectedIndex)
+    video = selectedVideo(m.videoList.rowItemSelected)
+    if video <> invalid then playContentDirectly(video)
 end sub
 
-sub playItemAtIndex(selectedIndex as Integer)
-    if selectedIndex = 0 and m.top.feed.liveFeeds <> invalid and m.top.feed.liveFeeds.Count() > 0
-        ' Handle live stream selection
-        liveFeed = m.top.feed.liveFeeds[0]
-        content = CreateObject("roSGNode", "ContentNode")
-        content.streamFormat = "DASH"
-        content.url = liveFeed.content.videos[0].url
-        m.videoPlayer.content = content
-    else
-        ' Handle recorded video selection
-        adjustedIndex = selectedIndex
-        if m.top.feed.liveFeeds <> invalid and m.top.feed.liveFeeds.Count() > 0
-            adjustedIndex = selectedIndex - 1 ' Adjust for live stream entry
-        end if
+sub endPlayback()
+    m.videoPlayer.visible = false
+    m.videoPlayer.control = "stop"
+    m.videoList.setFocus(true)
+    updateInfoPanel(m.videoList.rowItemFocused)
+end sub
 
-        movie = m.top.feed.movies[adjustedIndex]
-        content = CreateObject("roSGNode", "ContentNode")
-        content.streamFormat = "DASH"
-        content.url = movie.content.videos[0].url
-        m.videoPlayer.content = content
+sub onPlaybackState()
+    if not m.videoPlayer.visible then return
+    state = m.videoPlayer.state
+    if state = "finished" or state = "error"
+        endPlayback()
+        if state = "error" then m.description.text = "Playback unavailable. Press OK to retry."
     end if
-
-    ' Show and play video
-    m.videoPlayer.visible = true
-    m.videoPlayer.control = "play"
-    m.videoPlayer.setFocus(true)
-
-    print "Video playback started"
 end sub
 
 function onKeyEvent(key as String, press as Boolean) as Boolean
-    if press
-        if key = "back"
-            if m.videoPlayer.visible
-                m.videoPlayer.control = "stop"
-                m.videoPlayer.visible = false
-                m.videoList.setFocus(true)
-                ' No need to update info panel here as it's already up to date
-                return true
-            end if
-        end if
+    if not press then return false
+    if m.videoPlayer.visible
+        if key <> "back" then return false
+        endPlayback()
+        return true
+    end if
+    if key = "play" and m.feedLoaded
+        video = selectedVideo(m.videoList.rowItemFocused)
+        if video <> invalid then playContentDirectly(video)
+        return true
     end if
     return false
 end function
@@ -358,82 +355,30 @@ sub processDeepLink(deepLinkData as Object)
         print "No mediaType specified, defaulting to 'movie'"
     end if
 
-    ' Add debugging information
-    print "Searching for content with ID: "; contentId
-    print "Feed contains "; m.top.feed.movies.Count(); " movies"
-
-    ' Find the content in the feed based on the ID
-    if LCase(mediaType) = "live"
-        if m.top.feed.liveFeeds <> invalid and m.top.feed.liveFeeds.Count() > 0
-            liveFeed = m.top.feed.liveFeeds[0]
-            if liveFeed.id = contentId
-                ' Play the live stream
-                m.videoList.jumpToItem = 0
-                playItemAtIndex(0)
+    for rowIndex = 0 to m.rows.count() - 1
+        row = m.rows[rowIndex]
+        for column = 0 to row.count() - 1
+            video = row[column]
+            if video.id = contentId and isBroadcast(video) = (lcase(mediaType) = "live")
+                m.videoList.jumpToRowItem = [rowIndex, column]
+                updateInfoPanel([rowIndex, column])
+                playContentDirectly(video)
+                return
             end if
-        end if
-    else ' Default to movie/video if mediaType isn't specified or is movie/video
-        ' Search for the content in the movies list
-        if m.top.feed.movies <> invalid
-            for i = 0 to m.top.feed.movies.Count() - 1
-                print "Checking movie ID: "; m.top.feed.movies[i].id
-                if m.top.feed.movies[i].id = contentId
-                    ' Calculate the actual index in the list (add 1 if there's a live stream)
-                    indexInList = i
-                    if m.top.feed.liveFeeds <> invalid and m.top.feed.liveFeeds.Count() > 0
-                        indexInList = i + 1
-                    end if
-
-                    print "Found matching content at index: "; indexInList
-                    ' Play the content immediately
-                    playContentDirectly(m.top.feed.movies[i])
-                    return
-                end if
-            end for
-            print "WARNING: Could not find content with ID: "; contentId
-        end if
-    end if
+        end for
+    end for
 end sub
 
-' New function to play content directly without going through the list selection
 sub playContentDirectly(movie as Object)
-    if movie = invalid
-        print "ERROR: Invalid movie object passed to playContentDirectly"
-        return
-    end if
-
-    print "Playing content directly: "; movie.title; " (ID: "; movie.id; ")"
-
-    content = CreateObject("roSGNode", "ContentNode")
+    if not playable(movie) then return
+    content = createObject("roSGNode", "ContentNode")
     content.streamFormat = "DASH"
-
-    ' Make sure the movie has content and videos
-    if movie.content <> invalid and movie.content.videos <> invalid and movie.content.videos.Count() > 0
-        print "Found video URL: " + movie.content.videos[0].url
-        content.url = movie.content.videos[0].url
-
-        ' Set up and play the video
-        m.videoPlayer.content = content
-        m.videoPlayer.visible = true
-        m.videoPlayer.control = "play"
-        m.videoPlayer.setFocus(true)
-
-        print "Video playback started directly for: "; movie.title
-        print "***** DEEP LINK SUCCESSFUL *****"
-
-        ' Signal deep link success beacon for testing
-        m.top.signalBeacon("AppLaunchComplete")
-
-    else
-        print "ERROR: Could not find video content for movie: "; movie.title
-        if movie.content = invalid
-            print "movie.content is invalid"
-        else if movie.content.videos = invalid
-            print "movie.content.videos is invalid"
-        else
-            print "movie.content.videos count: "; movie.content.videos.Count()
-        end if
-    end if
+    content.title = movie.title
+    content.url = movie.content.videos[0].url
+    m.videoPlayer.content = content
+    m.videoPlayer.visible = true
+    m.videoPlayer.control = "play"
+    m.videoPlayer.setFocus(true)
 end sub
 
 function formatDate(dateString as String) as String

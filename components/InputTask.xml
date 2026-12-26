@@ -5,5 +5,5 @@
             <field id="inputData" type="assocarray" />
     </interface>
 
-    <script type="text/brightscript" uri="pkg:/components/inputTask.brs" />
+    <script type="text/brightscript" uri="pkg:/components/InputTask.brs" />
 </component>

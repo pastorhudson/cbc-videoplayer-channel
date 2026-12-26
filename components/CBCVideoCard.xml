@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="CBCVideoCard" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="renderCard"/>
+        <field id="itemHasFocus" type="boolean" onChange="updateBorder"/>
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/CBCVideoCard.brs"/>
+    <children>
+        <Rectangle id="border" width="330" height="229" color="0x4098D7FF" visible="false"/>
+        <Group translation="[5,5]">
+            <Rectangle width="320" height="219" color="0x131E2DFF"/>
+            <Poster id="art" width="320" height="180" loadWidth="320" loadHeight="180" loadDisplayMode="scaleToFit"/>
+            <Group translation="[177,136]">
+                <Rectangle width="135" height="36" color="0x0B111BE6"/>
+                <Label id="runtime" width="135" height="36" horizAlign="center" color="0xFFFFFFFF" font="font:SmallSystemFont"/>
+            </Group>
+            <Label id="caption" translation="[9,180]" width="302" height="39" color="0xFFFFFFFF" font="font:SmallSystemFont"/>
+        </Group>
+    </children>
+</component>

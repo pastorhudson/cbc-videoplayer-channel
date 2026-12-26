@@ -7,79 +7,36 @@
         <field id="inputData" type="assocarray" alwaysNotify="true"/>
     </interface>
     <children>
-        <Rectangle
-                id="background"
-                width="1920"
-                height="1080"
-                color="0x000000FF"/>
-        <Label
-                id="headerLabel"
-                text="Calvary Baptist Church"
-                translation="[100,50]"
-                font="font:LargeBoldSystemFont"
-                color="0xFFFFFFFF"/>
-        <LabelList
-                id="videoList"
-                translation="[100,150]"
-                itemSize="[700,50]"
-                numRows="10"
-                itemSpacing="[0,10]"
-                color="0xEEEEEEFF"
-                focusedColor="0xFFFFFFFF"
-                drawFocusFeedback="true"
-                vertFocusAnimationStyle="floatingFocus"
-                visible="true"/>
-        <!-- Info Panel Container on the right side -->
-        <Rectangle
-                id="infoPanel"
-                translation="[850,150]"
-                width="970"
-                height="550"
-                opacity="0.2"
-                color="0x202020FF"/>
-        <!-- Thumbnail on the right -->
-        <Poster
-                id="thumbnailPoster"
-                translation="[900,170]"
-                width="480"
-                height="270"
-                scaleRotateCenter="[240,135]"/>
-        <!-- Title below the thumbnail -->
-        <Label
-                id="titleLabel"
-                translation="[900,455]"
-                width="870"
-                height="60"
-                wrap="true"
-                font="font:MediumBoldSystemFont"
-                color="0xFFFFFFFF"/>
-        <!-- Description below the title -->
-        <Label
-                id="descriptionLabel"
-                translation="[900,520]"
-                width="870"
-                height="120"
-                wrap="true"
-                maxLines="3"
-                font="font:MediumSystemFont"
-                color="0xEEEEEEFF"/>
-        <!-- Date at the bottom of the panel -->
-        <Label
-                id="dateLabel"
-                translation="[900,640]"
-                width="870"
-                font="font:MediumSystemFont"
-                color="0xCCCCCCFF"/>
-        <Label
-                id="helpText"
-                translation="[100,980]"
-                text="Press OK to play • Press BACK to return"
-                font="font:SmallSystemFont"
-                color="0x808080FF"/>
-        <Video
-                id="videoPlayer"
-                width="1920"
-                height="1080"
-                visible="false"/>
+        <Rectangle id="background" width="1920" height="1080" color="0x0B111BFF"/>
+        <Group translation="[96,54]">
+            <Poster uri="pkg:/images/cbc-mark.png" width="130" height="78" translation="[-12,0]"/>
+            <Label text="Calvary Baptist Church" translation="[132,0]" height="78"
+                   font="font:MediumBoldSystemFont" color="0xFFFFFFFF"/>
+            <Label text="Sundays at 10:00 AM ET" translation="[1080,0]" width="648" height="78"
+                   horizAlign="right" color="0xB8C5D6FF" font="font:SmallSystemFont"/>
+        </Group>
+        <Group translation="[96,150]">
+            <Rectangle width="1728" height="288" color="0x131E2DFF"/>
+            <Rectangle width="6" height="288" color="0x4098D7FF"/>
+            <Label id="category" translation="[44,24]" width="1088" height="36"
+                   color="0x78C6FFFF" font="font:SmallBoldSystemFont" text="CBC FAMILY"/>
+            <Label id="titleLabel" translation="[44,65]" width="1128" height="114"
+                   vertAlign="center" wrap="true" maxLines="2" font="font:LargeBoldSystemFont"
+                   color="0xFFFFFFFF" text="Loading services…"/>
+            <Label id="dateLabel" translation="[44,181]" width="1128" height="42"
+                   font="font:SmallSystemFont" color="0xB8C5D6FF"/>
+            <Label id="descriptionLabel" translation="[44,227]" width="1128" height="42"
+                   font="font:SmallSystemFont" color="0xFFFFFFFF"/>
+            <Poster id="thumbnailPoster" translation="[1216,0]" width="512" height="288"
+                    loadWidth="512" loadHeight="288" loadDisplayMode="scaleToFit" uri="pkg:/images/cbc-mark.png"/>
+        </Group>
+        <RowList id="videoList" translation="[96,456]" itemComponentName="CBCVideoCard"
+                 numRows="2" itemSize="[1728,274]" itemSpacing="[0,8]"
+                 rowItemSize="[[330,229]]" rowItemSpacing="[[19,0]]"
+                 showRowLabel="[true]" showRowCounter="[true]" rowLabelOffset="[[0,6]]"
+                 rowLabelFont="font:SmallBoldSystemFont" rowLabelColor="0xFFFFFFFF"
+                 drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus"
+                 vertFocusAnimationStyle="floatingFocus"/>
+        <Video id="videoPlayer" width="1920" height="1080" visible="false"/>
     </children>
 </component>
