@@ -14,7 +14,7 @@
                 <Rectangle width="135" height="36" color="0x0B111BE6"/>
                 <Label id="runtime" width="135" height="36" horizAlign="center" color="0xFFFFFFFF" font="font:SmallSystemFont"/>
             </Group>
-            <Label id="caption" translation="[9,180]" width="302" height="39" color="0xFFFFFFFF" font="font:SmallSystemFont"/>
+            <Label id="caption" translation="[9,180]" width="302" height="39" horizAlign="center" vertAlign="center" color="0xFFFFFFFF" font="font:SmallSystemFont"/>
         </Group>
     </children>
 </component>
