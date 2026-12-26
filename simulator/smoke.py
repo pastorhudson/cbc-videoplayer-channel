@@ -52,11 +52,11 @@ def fixture(original, target):
         for name in source.namelist():
             data = source.read(name)
             if name == "source/main.brs":
-                before, sep, _ = data.decode().partition("' Create URL transfer object")
+                before, sep, remainder = data.decode().partition("' Create URL transfer object")
                 if not sep:
                     raise SystemExit("Update smoke fixture injection point")
                 data = (before + 'screen.show()\nscene.feed = ' + json.dumps(feed) +
-                        '\nwhile true\nmsg = wait(1000, m.port)\nend while\nend sub\n').encode()
+                        '\nwhile true\nmsg = wait(1000, m.port)\nend while\nend sub\n' + remainder.partition("\nend sub")[2]).encode()
             elif name == "components/MainScene.brs":
                 checks = """
     if m.videoList.content.getChildCount() <> 4 or m.rows[0].count() <> 3
@@ -87,6 +87,18 @@ def fixture(original, target):
     end if
     if m.title.text <> "Christmas with God" or m.rows.count() <> 4
         print "CBC_SMOKE_FAIL restore"
+        return
+    end if
+    m.top.lowMemory = true
+    updateInfoPanel([1, 0])
+    if m.thumbnailPoster.uri <> ""
+        print "CBC_SMOKE_FAIL memory pressure"
+        return
+    end if
+    m.top.lowMemory = false
+    refreshPreview()
+    if m.thumbnailPoster.uri <> "pkg:/images/cbc-mark.png"
+        print "CBC_SMOKE_FAIL preview recovery"
         return
     end if
     print "CBC_SMOKE_OK"

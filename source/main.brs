@@ -31,12 +31,26 @@ sub main(args as Object)
         scene.launchArgs = args
     end if
 
+    monitor = CreateObject("roAppMemoryMonitor")
+    device = CreateObject("roDeviceInfo")
+    appPressure = false
+    devicePressure = false
+    device.SetMessagePort(m.port)
+    device.EnableLowGeneralMemoryEvent(true)
+    if monitor <> invalid
+        monitor.SetMessagePort(m.port)
+        monitor.EnableMemoryWarningEvent(true)
+        limits = monitor.GetChannelMemoryLimit()
+        if limits <> invalid then print "Foreground memory limit: "; limits.maxForegroundMemory
+        appPressure = memoryIsTight(monitor)
+        scene.lowMemory = appPressure
+    end if
+
     ' Create URL transfer object
     ut = CreateObject("roURLTransfer")
     ut.SetPort(m.port)
     ut.SetURL("https://roku.cbcfamily.church/rokufeed")
     ut.SetCertificatesFile("common:/certs/ca-bundle.crt")
-    ut.InitClientCertificates()
 
     print "Fetching feed from https://roku.cbcfamily.church/rokufeed"
 
@@ -48,7 +62,18 @@ sub main(args as Object)
             msg = wait(100, m.port)
             msgType = type(msg)
 
-            if msgType = "roInputEvent" then
+            if msgType = "roAppMemoryNotificationEvent"
+                appPressure = memoryIsTight(monitor)
+                scene.lowMemory = appPressure or devicePressure
+            else if msgType = "roDeviceInfoEvent"
+                info = msg.GetInfo()
+                if info.generalMemoryLevel <> invalid
+                    level = lcase(info.generalMemoryLevel)
+                    devicePressure = (level = "low" or level = "critical")
+                    if monitor <> invalid then appPressure = memoryIsTight(monitor)
+                    scene.lowMemory = appPressure or devicePressure
+                end if
+            else if msgType = "roInputEvent" then
                 info = msg.GetInfo()
                 print "Received input event: "; info
 
@@ -72,6 +97,8 @@ sub main(args as Object)
                     if feed <> invalid
                         print "Feed parsed successfully - sending to scene"
                         scene.feed = feed
+                        feedString = invalid
+                        feed = invalid
                         feedReceived = true
                         print "Feed loaded successfully - any pending deep links will now be processed"
                     else
@@ -91,6 +118,12 @@ sub main(args as Object)
         end while
     end if
 end sub
+
+function memoryIsTight(monitor as Object) as Boolean
+    usage = monitor.GetMemoryLimitPercent()
+    availableKB = monitor.GetChannelAvailableMemory()
+    return usage >= 80 or (availableKB > 0 and availableKB < 4096)
+end function
 
 function getDeepLinkArgs() as Object
     ' This function is intentionally simplified to avoid compatibility issues

@@ -1,8 +1,8 @@
 ##   Channel Details
 title=Calvary Baptist Church
-major_version=1
+major_version=2
 minor_version=0
-build_version=2
+build_version=1
 
 ##   Channel Assets
 mm_icon_focus_hd=pkg:/images/channel-poster_hd.png
@@ -22,6 +22,6 @@ ui_resolutions=fhd
 bs_const=DEBUG=true
 
 ##   SceneGraph Settings
-rsg_version=1.2
+rsg_version=1.3
 
 supports_input_launch=1

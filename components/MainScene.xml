@@ -2,6 +2,7 @@
 <component name="MainScene" extends="Scene">
     <script type="text/brightscript" uri="pkg:/components/MainScene.brs"/>
     <interface>
+        <field id="lowMemory" type="boolean" value="false" onChange="refreshPreview"/>
         <field id="feed" type="assocarray" alwaysNotify="true"/>
         <field id="launchArgs" type="assocarray" alwaysNotify="true"/>
         <field id="inputData" type="assocarray" alwaysNotify="true"/>

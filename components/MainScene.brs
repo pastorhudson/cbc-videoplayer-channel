@@ -333,11 +333,21 @@ sub onItemFocused()
     updateInfoPanel(m.videoList.rowItemFocused)
 end sub
 
+sub refreshPreview()
+    if m.thumbnailPoster = invalid then return
+    if m.top.lowMemory
+        m.thumbnailPoster.uri = ""
+    else if m.previewUrl <> invalid
+        m.thumbnailPoster.uri = m.previewUrl
+    end if
+end sub
+
 sub updateInfoPanel(coords as Object)
     video = selectedVideo(coords)
     if video = invalid then return
     m.title.text = video.title
-    m.thumbnailPoster.uri = artwork(video)
+    m.previewUrl = artwork(video)
+    refreshPreview()
     m.description.text = "Press OK to play"
     if video.isCollection = true
         m.category.text = "SERMON SERIES"
