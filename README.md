@@ -46,3 +46,27 @@ python3 scripts/package_roku.py
 npm ci --prefix simulator --ignore-scripts --no-audit --no-fund
 python3 simulator/smoke.py dist/CBCFamily-Roku-preview.zip
 ```
+
+## Roku deep links and weekly monitoring
+
+Version 2.0.3 resolves these shortcuts against the catalog loaded at launch. Reopen CBC to pick up a newly published recording. Feed order is newest first.
+
+| Media type | Content ID | Destination |
+| --- | --- | --- |
+| livefeed | cbc-live | First live feed, including the offline fallback |
+| movie | latest-service | First recent worship service |
+| movie | latest-message | First message |
+| series | current-series | Highest week of the first series, preferring the message |
+
+For certification use fixed IDs. Keep both Christmas with God Week 3 recordings in Cloudflare Stream.
+
+| Type | Content ID | GitHub Actions variable |
+| --- | --- | --- |
+| livefeed | cbctest3 | ROKU_LIVEFEED_UNTIL |
+| movie | cce56ba1122f3a73011f3a66b41a03ad | ROKU_MOVIE_UNTIL |
+| episode | 8cd8a812e36904cbc673a90e180216c5 | ROKU_EPISODE_UNTIL |
+| series | series-christmas-with-god | ROKU_SERIES_UNTIL |
+
+Copy each Valid until date from Roku into Settings → Secrets and variables → Actions → Variables as YYYY-MM-DD. Update the matching variable after renewing in Roku. The workflow cannot read or change the dashboard.
+
+Run Check Roku deep links manually or wait for Monday at 14:17 UTC. On master, missing dates, dates within 30 days, missing examples or failed DASH checks open or update a GitHub issue. Close it after a successful recheck. The monitor checks manifests, not actual playback or whether a service is broadcasting.

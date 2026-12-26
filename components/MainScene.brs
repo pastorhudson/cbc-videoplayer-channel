@@ -275,6 +275,9 @@ end sub
 sub loadContent()
     m.collection = invalid
     groups = buildRows(m.top.feed)
+    m.latestIds = {}
+    if groups[1].count() > 0 then m.latestIds["latest-message"] = groups[1][0].id
+    if groups[2].count() > 0 then m.latestIds["latest-service"] = groups[2][0].id
     m.rows = []
     root = createObject("roSGNode", "ContentNode")
     addShelf(root, "Featured", groups[0])
@@ -422,12 +425,18 @@ end function
 
 function resolveLink(kind as String, id as String) as Dynamic
     if id = "" then return invalid
+    if kind = "movie" and m.latestIds.doesExist(id) then id = m.latestIds[id]
+    if kind = "livefeed" and id = "cbc-live"
+        live = m.top.feed.liveFeeds
+        if live = invalid or live.count() = 0 then return invalid
+        id = live[0].id
+    end if
     for rowIndex = 0 to m.homeRows.count() - 1
         row = m.homeRows[rowIndex]
         for col = 0 to row.count() - 1
             item = row[col]
             if item.isCollection = true
-                if kind = "series" and item.id = id
+                if kind = "series" and (item.id = id or id = "current-series")
                     ' Weeks are sorted numerically, with the message first.
                     latest = item.weeks[item.weeks.count() - 1]
                     return {video: latest.recordings[0], coords: [rowIndex, col]}

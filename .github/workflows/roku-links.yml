@@ -1,0 +1,40 @@
+name: Check Roku deep links
+on:
+  schedule:
+    - cron: '17 14 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: cbc-roku-links
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check feed, DASH and dashboard dates
+        id: probe
+        env:
+          ROKU_MOVIE_UNTIL: ${{ vars.ROKU_MOVIE_UNTIL }}
+          ROKU_EPISODE_UNTIL: ${{ vars.ROKU_EPISODE_UNTIL }}
+          ROKU_SERIES_UNTIL: ${{ vars.ROKU_SERIES_UNTIL }}
+          ROKU_LIVEFEED_UNTIL: ${{ vars.ROKU_LIVEFEED_UNTIL }}
+        run: |
+          set -o pipefail
+          python3 scripts/check_links.py | tee "$RUNNER_TEMP/report"
+      - name: Report failures in one issue
+        if: failure() && steps.probe.outcome == 'failure' && github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title='CBC Roku deep links need attention'
+          number=$(gh issue list --state open --limit 100 --json number,title,author --jq '.[] | select(.author.login=="app/github-actions" and .title=="CBC Roku deep links need attention") | .number' | head -1)
+          echo "Run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$RUNNER_TEMP/report"
+          if [[ -n "$number" ]]; then
+            gh issue comment "$number" --body-file "$RUNNER_TEMP/report"
+          else
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/report"
+          fi

@@ -117,6 +117,14 @@ def fixture(original, target):
         print "CBC_SMOKE_FAIL invalid link"
         return
     end if
+    if resolveLink("movie", "latest-message").video.id <> "Sunday Message" or resolveLink("movie", "latest-service").video.id <> "Sunday"
+        print "CBC_SMOKE_FAIL archive aliases"
+        return
+    end if
+    if resolveLink("livefeed", "cbc-live").video.id <> "Live Stream" or resolveLink("series", "current-series").video.id <> "Christmas with God - Week 10"
+        print "CBC_SMOKE_FAIL live or series alias"
+        return
+    end if
     if m.testPlayed <> "Sunday"
         print "CBC_SMOKE_FAIL cold launch"
         return
