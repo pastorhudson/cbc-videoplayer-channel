@@ -1,6 +1,7 @@
 sub init()
     m.art = m.top.findNode("art")
     m.caption = m.top.findNode("caption")
+    m.caption.font.size = 21
     m.runtime = m.top.findNode("runtime")
     m.border = m.top.findNode("border")
 end sub
