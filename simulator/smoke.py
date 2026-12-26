@@ -74,7 +74,13 @@ def fixture(original, target):
         print "CBC_SMOKE_FAIL series metadata"
         return
     end if
+    originalList = m.videoList
+    originalContent = originalList.content
     activateCard([3, 0])
+    if originalList.visible or not originalList.content.isSameNode(originalContent) or not m.videoList.visible
+        print "CBC_SMOKE_FAIL preserved list"
+        return
+    end if
     if m.rows.count() <> 2 or m.videoList.content.getChild(0).title <> "Week 2"
         print "CBC_SMOKE_FAIL week order"
         return
@@ -100,6 +106,10 @@ def fixture(original, target):
     m.videoList.callFunc("onKeyEvent", "back", true)
     if m.collection <> invalid or m.videoList.handleBack or not m.top.backExitsScene
         print "CBC_SMOKE_FAIL return"
+        return
+    end if
+    if not originalList.visible or not originalList.isSameNode(m.videoList) or m.seriesList.visible
+        print "CBC_SMOKE_FAIL list reuse"
         return
     end if
     if m.title.text <> "Christmas with God" or m.rows.count() <> 4

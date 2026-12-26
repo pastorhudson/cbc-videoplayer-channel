@@ -4,17 +4,21 @@ sub init()
     ' Initialize UI components
     m.background = m.top.findNode("background")
     m.videoPlayer = m.top.findNode("videoPlayer")
-    m.videoList = m.top.findNode("videoList")
+    m.homeList = m.top.findNode("videoList")
+    m.seriesList = m.top.findNode("seriesList")
+    m.videoList = m.homeList
     m.title = m.top.findNode("titleLabel")
     m.description = m.top.findNode("descriptionLabel")
     m.dateLabel = m.top.findNode("dateLabel")
     m.thumbnailPoster = m.top.findNode("thumbnailPoster")
 
     ' Set up flags for feed loading and deep linking
-    m.videoList.observeField("backRequested", "onSeriesBack")
+    m.seriesList.observeField("backRequested", "onSeriesBack")
     m.videoPlayer.observeField("backRequested", "onPlayerBack")
     m.feedLoaded = false
     m.category = m.top.findNode("category")
+    m.seriesList.observeField("rowItemFocused", "onItemFocused")
+    m.seriesList.observeField("rowItemSelected", "onItemSelected")
     m.videoList.observeField("rowItemFocused", "onItemFocused")
     m.videoList.observeField("rowItemSelected", "onItemSelected")
     m.videoPlayer.observeField("state", "onPlaybackState")
@@ -108,9 +112,10 @@ end sub
 sub onFeedChanged()
     print "MainScene - onFeedChanged called"
 
-    if m.top.feed <> invalid
+    feed = m.top.feed
+    if feed <> invalid
         print "Feed is valid - loading content"
-        loadContent()
+        loadContent(feed)
 
         ' Set a flag to indicate feed is loaded
         m.feedLoaded = true
@@ -243,29 +248,31 @@ end function
 sub openCollection(entry as Object, coords as Object)
     m.homePosition = [coords[0], coords[1]]
     m.collection = entry
-    m.videoList.handleBack = true
+    m.homeList.visible = false
+    m.videoList = m.seriesList
     m.top.backExitsScene = false
     m.rows = []
     root = createObject("roSGNode", "ContentNode")
     for each bucket in entry.weeks
         addShelf(root, "Week " + bucket.number.toStr(), bucket.recordings)
     end for
-    showRows(root, [0, 0])
+    m.seriesList.content = root
+    m.seriesList.jumpToRowItem = [0, 0]
+    m.seriesList.visible = true
+    m.seriesList.setFocus(true)
+    updateInfoPanel([0, 0])
 end sub
 
 sub closeCollection()
     m.collection = invalid
-    m.videoList.handleBack = false
     m.top.backExitsScene = true
     m.rows = m.homeRows
-    showRows(m.homeContent, m.homePosition)
-end sub
-
-sub showRows(root as Object, coords as Object)
-    m.videoList.content = root
-    m.videoList.jumpToRowItem = coords
-    m.videoList.setFocus(true)
-    updateInfoPanel(coords)
+    m.videoList = m.homeList
+    m.seriesList.visible = false
+    ' Preserve the original cards and scroll position across series visits.
+    m.homeList.visible = true
+    m.homeList.setFocus(true)
+    updateInfoPanel(m.homePosition)
 end sub
 
 sub activateCard(coords as Object)
@@ -278,11 +285,15 @@ sub activateCard(coords as Object)
     end if
 end sub
 
-sub loadContent()
+sub loadContent(feed as Object)
     m.collection = invalid
-    m.videoList.handleBack = false
+    m.seriesList.visible = false
+    m.videoList = m.homeList
+    m.homeList.visible = true
     m.top.backExitsScene = true
-    groups = buildRows(m.top.feed)
+    m.liveId = invalid
+    if feed.liveFeeds <> invalid and feed.liveFeeds.count() > 0 then m.liveId = feed.liveFeeds[0].id
+    groups = buildRows(feed)
     m.latestIds = {}
     if groups[1].count() > 0 then m.latestIds["latest-message"] = groups[1][0].id
     if groups[2].count() > 0 then m.latestIds["latest-service"] = groups[2][0].id
@@ -291,10 +302,9 @@ sub loadContent()
     addShelf(root, "Featured", groups[0])
     addShelf(root, "Latest Messages", groups[1])
     addShelf(root, "Recent Worship Services", groups[2])
-    addShelf(root, "Sermon Series", collectSeries(m.top.feed))
+    addShelf(root, "Sermon Series", collectSeries(feed))
     addShelf(root, "Specials", groups[3])
     m.homeRows = m.rows
-    m.homeContent = root
     m.videoList.content = root
     if m.rows.count() > 0
         m.videoList.setFocus(true)
@@ -307,8 +317,7 @@ sub loadContent()
 end sub
 
 function isBroadcast(video as Object) as Boolean
-    live = m.top.feed.liveFeeds
-    return live <> invalid and live.count() > 0 and video.id = live[0].id
+    return m.liveId <> invalid and video.id = m.liveId
 end function
 
 sub addShelf(root as Object, heading as String, videos as Object)
@@ -342,7 +351,8 @@ function selectedVideo(coords as Dynamic) as Dynamic
     return row[coords[1]]
 end function
 
-sub onItemFocused()
+sub onItemFocused(event as Object)
+    if not event.getRoSGNode().isSameNode(m.videoList) then return
     updateInfoPanel(m.videoList.rowItemFocused)
 end sub
 
@@ -350,7 +360,7 @@ sub refreshPreview()
     if m.thumbnailPoster = invalid then return
     if m.top.lowMemory
         m.thumbnailPoster.uri = ""
-    else if m.previewUrl <> invalid
+    else if m.previewUrl <> invalid and m.thumbnailPoster.uri <> m.previewUrl
         m.thumbnailPoster.uri = m.previewUrl
     end if
 end sub
@@ -386,7 +396,8 @@ sub updateInfoPanel(coords as Object)
     end if
 end sub
 
-sub onItemSelected()
+sub onItemSelected(event as Object)
+    if not event.getRoSGNode().isSameNode(m.videoList) then return
     activateCard(m.videoList.rowItemSelected)
 end sub
 
@@ -401,9 +412,8 @@ end sub
 sub endPlayback()
     m.top.backExitsScene = (m.collection = invalid)
     m.videoPlayer.visible = false
-    m.videoPlayer.control = "stop"
     m.videoList.setFocus(true)
-    updateInfoPanel(m.videoList.rowItemFocused)
+    m.videoPlayer.control = "stop"
 end sub
 
 sub onPlaybackState()
@@ -444,9 +454,8 @@ function resolveLink(kind as String, id as String) as Dynamic
     if id = "" then return invalid
     if kind = "movie" and m.latestIds.doesExist(id) then id = m.latestIds[id]
     if kind = "livefeed" and id = "cbc-live"
-        live = m.top.feed.liveFeeds
-        if live = invalid or live.count() = 0 then return invalid
-        id = live[0].id
+        if m.liveId = invalid then return invalid
+        id = m.liveId
     end if
     for rowIndex = 0 to m.homeRows.count() - 1
         row = m.homeRows[rowIndex]
