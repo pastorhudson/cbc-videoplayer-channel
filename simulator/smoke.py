@@ -57,6 +57,8 @@ def fixture(original, target):
                     raise SystemExit("Update smoke fixture injection point")
                 data = (before + 'scene.launchArgs = {mediaType: "movie", contentId: "Sunday"}\nscreen.show()\nscene.feed = ' + json.dumps(feed) +
                         '\nwhile true\nmsg = wait(1000, m.port)\nend while\nend sub\n' + remainder.partition("\nend sub")[2]).encode()
+            elif name in ("components/CBCVideo.xml", "components/CBCRowList.xml"):
+                data = data.replace(b'</interface>', b'<function name="onKeyEvent"/></interface>')
             elif name == "components/MainScene.brs":
                 checks = """
     if m.videoList.content.getChildCount() <> 4 or m.rows[0].count() <> 3
@@ -81,7 +83,22 @@ def fixture(original, target):
         print "CBC_SMOKE_FAIL pairing"
         return
     end if
-    if m.rows[1].count() <> 1 or not onKeyEvent("back", true)
+    if m.rows[1].count() <> 1 or not m.videoList.handleBack or m.top.backExitsScene
+        print "CBC_SMOKE_FAIL series navigation"
+        return
+    end if
+    activateCard([0, 0])
+    if not m.videoPlayer.visible or not m.videoPlayer.handleBack
+        print "CBC_SMOKE_FAIL player navigation"
+        return
+    end if
+    m.videoPlayer.callFunc("onKeyEvent", "back", true)
+    if m.videoPlayer.visible or m.collection = invalid or m.top.backExitsScene
+        print "CBC_SMOKE_FAIL player to series"
+        return
+    end if
+    m.videoList.callFunc("onKeyEvent", "back", true)
+    if m.collection <> invalid or m.videoList.handleBack or not m.top.backExitsScene
         print "CBC_SMOKE_FAIL return"
         return
     end if
@@ -140,8 +157,15 @@ def fixture(original, target):
         print "CBC_SMOKE_FAIL home fallback"
         return
     end if
+    activateCard([2, 0])
+    m.videoPlayer.callFunc("onKeyEvent", "back", true)
+    if m.videoPlayer.visible or not m.top.backExitsScene or onKeyEvent("back", true)
+        print "CBC_SMOKE_FAIL player to home"
+        return
+    end if
     print "CBC_SMOKE_OK"
 """
+                data = data.replace(b'm.videoPlayer.control = "play"', b"' offline fixture")
                 # Capture playback requests without accessing the network.
                 data = data.replace(b'playContentDirectly(target.video)', b'm.testPlayed = target.video.title', 1)
                 marker = b'print "Feed is invalid in onFeedChanged"'

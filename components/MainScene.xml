@@ -31,13 +31,13 @@
             <Poster id="thumbnailPoster" translation="[1216,0]" width="512" height="288"
                     loadWidth="512" loadHeight="288" loadDisplayMode="scaleToFit" uri="pkg:/images/cbc-mark.png"/>
         </Group>
-        <RowList id="videoList" translation="[96,456]" itemComponentName="CBCVideoCard"
+        <CBCRowList id="videoList" translation="[96,456]" itemComponentName="CBCVideoCard"
                  numRows="2" itemSize="[1728,274]" itemSpacing="[0,8]"
                  rowItemSize="[[330,229]]" rowItemSpacing="[[19,0]]"
                  showRowLabel="[true]" showRowCounter="[true]" rowLabelOffset="[[0,6]]"
                  rowLabelFont="font:SmallBoldSystemFont" rowLabelColor="0xFFFFFFFF"
                  drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus"
                  vertFocusAnimationStyle="floatingFocus"/>
-        <Video id="videoPlayer" width="1920" height="1080" visible="false"/>
+        <CBCVideo id="videoPlayer" handleBack="true" width="1920" height="1080" visible="false"/>
     </children>
 </component>

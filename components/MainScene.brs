@@ -11,6 +11,8 @@ sub init()
     m.thumbnailPoster = m.top.findNode("thumbnailPoster")
 
     ' Set up flags for feed loading and deep linking
+    m.videoList.observeField("backRequested", "onSeriesBack")
+    m.videoPlayer.observeField("backRequested", "onPlayerBack")
     m.feedLoaded = false
     m.category = m.top.findNode("category")
     m.videoList.observeField("rowItemFocused", "onItemFocused")
@@ -241,6 +243,8 @@ end function
 sub openCollection(entry as Object, coords as Object)
     m.homePosition = [coords[0], coords[1]]
     m.collection = entry
+    m.videoList.handleBack = true
+    m.top.backExitsScene = false
     m.rows = []
     root = createObject("roSGNode", "ContentNode")
     for each bucket in entry.weeks
@@ -251,6 +255,8 @@ end sub
 
 sub closeCollection()
     m.collection = invalid
+    m.videoList.handleBack = false
+    m.top.backExitsScene = true
     m.rows = m.homeRows
     showRows(m.homeContent, m.homePosition)
 end sub
@@ -274,6 +280,8 @@ end sub
 
 sub loadContent()
     m.collection = invalid
+    m.videoList.handleBack = false
+    m.top.backExitsScene = true
     groups = buildRows(m.top.feed)
     m.latestIds = {}
     if groups[1].count() > 0 then m.latestIds["latest-message"] = groups[1][0].id
@@ -382,7 +390,16 @@ sub onItemSelected()
     activateCard(m.videoList.rowItemSelected)
 end sub
 
+sub onSeriesBack()
+    if m.collection <> invalid and not m.videoPlayer.visible then closeCollection()
+end sub
+
+sub onPlayerBack()
+    if m.videoPlayer.visible then endPlayback()
+end sub
+
 sub endPlayback()
+    m.top.backExitsScene = (m.collection = invalid)
     m.videoPlayer.visible = false
     m.videoPlayer.control = "stop"
     m.videoList.setFocus(true)
@@ -482,6 +499,7 @@ sub playContentDirectly(movie as Object)
     content.title = movie.title
     content.url = movie.content.videos[0].url
     m.videoPlayer.content = content
+    m.top.backExitsScene = false
     m.videoPlayer.visible = true
     m.videoPlayer.control = "play"
     m.videoPlayer.setFocus(true)
